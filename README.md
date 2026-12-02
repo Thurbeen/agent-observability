@@ -41,7 +41,8 @@ in as an admin. Stop it with `docker compose -f quickstart/compose.yaml down -v`
 2. Import `dashboards/fleet/*.json` and `dashboards/thurbox/*.json` in
    *Dashboards → New → Import*, and pick your data sources in each
    dashboard's variables.
-3. Add `rules/fleet.rules.yml` to Prometheus's `rule_files`.
+3. Add `rules/fleet.rules.yml` and `rules/agents.rules.yml` to Prometheus's
+   `rule_files`.
 
 [docs/setup.md](docs/setup.md) covers provisioning, the Prometheus settings
 and Loki.
@@ -50,8 +51,8 @@ and Loki.
 
 | | Fleet | Thurbox |
 | --- | --- | --- |
-| Dashboards | Overview (Tasks, sessions, reconciles, effects, runtime calls), forge polling, Gateway and inbox, traces | Interface (Fleet commands and warnings), agent usage (tokens and cost of every agent, by Task) |
-| Alerts | 11, in [`rules/fleet.rules.yml`](rules/fleet.rules.yml) | None: the interface exports no metrics |
+| Dashboards | Overview (Tasks, sessions, reconciles, effects, runtime calls), forge polling, Gateway and inbox, traces | Interface (Fleet commands and warnings), agent usage (tokens, cost, cache reads and outcomes of every agent, by Task and model) |
+| Alerts | 11, in [`rules/fleet.rules.yml`](rules/fleet.rules.yml) | 2 on agent spend, in [`rules/agents.rules.yml`](rules/agents.rules.yml) |
 | Signals | Metrics and spans, from `fleet`, `runtime-mux` and `workspace-git` | Spans and log records, plus Claude Code's and Codex's usage metrics |
 | Details | [docs/fleet.md](docs/fleet.md) | [docs/thurbox.md](docs/thurbox.md) |
 
@@ -64,7 +65,7 @@ are in [docs/screenshots](docs/screenshots).
 | --- | --- | --- |
 | thurbox and Fleet | v3, from the thurbox monorepo. Fleet 2.x and thurbox 2.x are not supported. | [`facebe5`](catalog/thurbox.json) on `main`, until v3.0.0 is tagged |
 | Codex | Token usage from `codex.turn.token_usage`. Seen working on 0.161 to 0.165. | [rust-v0.166.0](catalog/codex.json) |
-| Claude Code | Tokens and cost from `claude_code.token.usage` and `claude_code.cost.usage`. Seen working on 2.1.304 to 2.1.312. | [documentation](catalog/claude-code.json) |
+| Claude Code | Tokens and cost from `claude_code.token.usage` and `claude_code.cost.usage`. Seen working on 2.1.304 to 2.1.312. Commits, pull requests and lines from `claude_code.commit.count`, `claude_code.pull_request.count` and `claude_code.lines_of_code.count`, as its documentation describes them. | [documentation](catalog/claude-code.json) |
 
 CI derives each catalog from the product's source at the pinned ref, or for Claude Code from its documentation. A
 dashboard or rule that names anything else fails the build.

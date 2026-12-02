@@ -1,7 +1,7 @@
 {
   "uid": "thurbox-agent-usage",
   "title": "Agent usage",
-  "description": "Tokens and cost of the agents Fleet launches, by Task, normalised across agents.",
+  "description": "Tokens, cost and outcomes of the agents Fleet launches, by Task and model, normalised across agents.",
   "tags": [
     "agent-observability",
     "thurbox"
@@ -74,7 +74,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (agent) (label_replace(sum by (fleet_task) ((clamp_min(last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[$__range]) - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[1d] offset $__range), 0) or last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[$__range]))), \"agent\", \"claude\", \"\", \"\"))",
+          "expr": "sum by (agent) (label_replace(sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[$__range]) - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[1d] offset $__range), 0) or last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[$__range]))), \"agent\", \"claude\", \"\", \"\"))",
           "legendFormat": "{{agent}}",
           "instant": true,
           "range": false
@@ -104,7 +104,112 @@
       "gridPos": {
         "x": 0,
         "y": 1,
-        "w": 12,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Cost by model",
+      "description": "USD over the range, by the model that answered. Only Claude Code exports a cost; no panel estimates one.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (model) (label_replace(sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[$__range]) - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[1d] offset $__range), 0) or last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[$__range]))), \"agent\", \"claude\", \"\", \"\"))",
+          "legendFormat": "{{agent}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "min": 0,
+          "noValue": "none exported",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Projected 30-day spend",
+      "description": "The last 24 hours of reported cost times 30, whatever the dashboard range. Only Claude Code exports a cost; no panel estimates one.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by () (label_replace(sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[1d]) - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[1d] offset 1d), 0) or last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[1d]))), \"agent\", \"claude\", \"\", \"\")) * 30",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 8,
         "h": 8
       }
     },
@@ -124,7 +229,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (agent) (label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[$__range]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[$__range]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[$__range]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[$__range]))) - sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[$__range]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[$__range]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\"))",
+          "expr": "sum by (agent) (label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[$__range]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[$__range]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[$__range]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[$__range]))) - sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[$__range]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[$__range]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\"))",
           "legendFormat": "{{agent}}",
           "instant": true,
           "range": false
@@ -152,10 +257,398 @@
         }
       },
       "gridPos": {
-        "x": 12,
-        "y": 1,
-        "w": 12,
+        "x": 0,
+        "y": 9,
+        "w": 8,
         "h": 8
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Tokens by model",
+      "description": "Normalised tokens over the range, by the model that produced them, every agent together.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (model) (label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[$__range]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[$__range]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[$__range]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[$__range]))) - sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[$__range]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[$__range]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\"))",
+          "legendFormat": "{{agent}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "none exported",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 9,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Cache reads by agent",
+      "description": "The share of input tokens read from the prompt cache. A cache read costs a tenth of an uncached input token at Claude's prices, so a low share means each turn pays for its context again.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (agent) (label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\")) / sum by (agent) (label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[$__range]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[$__range]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[$__range]))) - sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[$__range]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\"))",
+          "legendFormat": "{{agent}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "noValue": "none exported",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 9,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "row",
+      "title": "Outcomes",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Commits",
+      "description": "Git commits the agents created. Only Claude Code counts commits, pull requests and lines of code.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by () (label_replace(sum by (fleet_task) ((clamp_min(last_over_time(claude_code_commit_count_total{fleet_task!=\"\"}[$__range]) - last_over_time(claude_code_commit_count_total{fleet_task!=\"\"}[1d] offset $__range), 0) or last_over_time(claude_code_commit_count_total{fleet_task!=\"\"}[$__range]))), \"agent\", \"claude\", \"\", \"\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 5,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Pull requests",
+      "description": "Pull and merge requests the agents opened. Only Claude Code counts commits, pull requests and lines of code.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by () (label_replace(sum by (fleet_task) ((clamp_min(last_over_time(claude_code_pull_request_count_total{fleet_task!=\"\"}[$__range]) - last_over_time(claude_code_pull_request_count_total{fleet_task!=\"\"}[1d] offset $__range), 0) or last_over_time(claude_code_pull_request_count_total{fleet_task!=\"\"}[$__range]))), \"agent\", \"claude\", \"\", \"\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "gridPos": {
+        "x": 5,
+        "y": 18,
+        "w": 5,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Lines added",
+      "description": "Lines of code the agents added. Only Claude Code counts commits, pull requests and lines of code.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by () (label_replace(sum by (fleet_task) ((clamp_min(last_over_time(claude_code_lines_of_code_count_total{fleet_task!=\"\",type=\"added\"}[$__range]) - last_over_time(claude_code_lines_of_code_count_total{fleet_task!=\"\",type=\"added\"}[1d] offset $__range), 0) or last_over_time(claude_code_lines_of_code_count_total{fleet_task!=\"\",type=\"added\"}[$__range]))), \"agent\", \"claude\", \"\", \"\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 18,
+        "w": 5,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Lines removed",
+      "description": "Lines of code the agents removed. Only Claude Code counts commits, pull requests and lines of code.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by () (label_replace(sum by (fleet_task) ((clamp_min(last_over_time(claude_code_lines_of_code_count_total{fleet_task!=\"\",type=\"removed\"}[$__range]) - last_over_time(claude_code_lines_of_code_count_total{fleet_task!=\"\",type=\"removed\"}[1d] offset $__range), 0) or last_over_time(claude_code_lines_of_code_count_total{fleet_task!=\"\",type=\"removed\"}[$__range]))), \"agent\", \"claude\", \"\", \"\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "gridPos": {
+        "x": 15,
+        "y": 18,
+        "w": 5,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Cost per commit",
+      "description": "Claude Code's reported cost over the range divided by the commits it created. A Task that spends and commits nothing does not show here: look for it in Top Tasks. Only Claude Code counts commits, pull requests and lines of code.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by () (label_replace(sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[$__range]) - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[1d] offset $__range), 0) or last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[$__range]))), \"agent\", \"claude\", \"\", \"\")) / sum by () (label_replace(sum by (fleet_task) ((clamp_min(last_over_time(claude_code_commit_count_total{fleet_task!=\"\"}[$__range]) - last_over_time(claude_code_commit_count_total{fleet_task!=\"\"}[1d] offset $__range), 0) or last_over_time(claude_code_commit_count_total{fleet_task!=\"\"}[$__range]))), \"agent\", \"claude\", \"\", \"\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 18,
+        "w": 4,
+        "h": 4
       }
     },
     {
@@ -165,7 +658,7 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 22,
         "w": 24,
         "h": 1
       }
@@ -186,7 +679,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (agent, token_class) (label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[1h]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[1d] offset 1h), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[1h]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[1h]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[1d] offset 1h), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[1h]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[1h]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[1d] offset 1h), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[1h]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[1h]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[1d] offset 1h), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[1h]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[1h]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[1d] offset 1h), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[1h]))) - sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1h]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset 1h), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1h]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1h]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset 1h), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1h]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[1h]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[1d] offset 1h), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[1h]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[1h]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[1d] offset 1h), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[1h]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\"))",
+          "expr": "sum by (agent, token_class) (label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[1h]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[1d] offset 1h), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[1h]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[1h]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[1d] offset 1h), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[1h]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[1h]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[1d] offset 1h), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[1h]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[1h]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[1d] offset 1h), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[1h]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[1h]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[1d] offset 1h), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[1h]))) - sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1h]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset 1h), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1h]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1h]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset 1h), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1h]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[1h]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[1d] offset 1h), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[1h]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[1h]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[1d] offset 1h), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[1h]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\"))",
           "legendFormat": "{{agent}} {{token_class}}"
         }
       ],
@@ -404,15 +897,254 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 10,
-        "w": 14,
+        "y": 23,
+        "w": 12,
+        "h": 10
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Cost per hour by model",
+      "description": "Reported USD per hour, stacked by model. Only Claude Code exports a cost; no panel estimates one.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "interval": "1h",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (model) (label_replace(sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[1h]) - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[1d] offset 1h), 0) or last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[1h]))), \"agent\", \"claude\", \"\", \"\"))",
+          "legendFormat": "{{model}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(^|.* )error( .*|$)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(^|.* )failed( .*|$)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(^|.* )unknown( .*|$)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(^|.* )leaseLost( .*|$)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(^|.* )conflict( .*|$)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(^|.* )throttled( .*|$)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(^|.* )notLoggedIn( .*|$)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(^|.* )refused( .*|$)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(^|.* )timeout( .*|$)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(^|.* )unavailable( .*|$)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(^|.* )unreadable( .*|$)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(^|.* )incomplete( .*|$)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 23,
+        "w": 12,
         "h": 10
       }
     },
     {
       "type": "table",
       "title": "Top Tasks",
-      "description": "Fleet Tasks by normalised tokens over the range, every agent together, with the cost where the agent reports one.",
+      "description": "Fleet Tasks by normalised tokens over the range, every agent together, with the cost, commits and pull requests where the agent reports them. Only Claude Code counts commits, pull requests and lines of code.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -425,7 +1157,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "topk(15, sum by (fleet_task, agent) (label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[$__range]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[$__range]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[$__range]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[$__range]))) - sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[$__range]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[$__range]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\")))",
+          "expr": "topk(15, sum by (fleet_task, agent) (label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"input\"}[$__range]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheRead\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"cacheCreation\"}[$__range]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[$__range]) - last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[1d] offset $__range), 0) or last_over_time(claude_code_token_usage_tokens_total{fleet_task!=\"\",type=\"output\"}[$__range]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"claude\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"input\"}[$__range]))) - sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]))), \"token_class\", \"input\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cached_input\"}[$__range]))), \"token_class\", \"cache_read\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"cache_write_input\"}[$__range]))), \"token_class\", \"cache_write\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\") or label_replace(label_replace( sum by (fleet_task, model) ((clamp_min(last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[$__range]) - last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[1d] offset $__range), 0) or last_over_time(codex_turn_token_usage_sum{fleet_task!=\"\",token_type=\"output\"}[$__range]))), \"token_class\", \"output\", \"\", \"\"), \"agent\", \"codex\", \"\", \"\")))",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,
@@ -437,7 +1169,31 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (fleet_task, agent) (label_replace(sum by (fleet_task) ((clamp_min(last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[$__range]) - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[1d] offset $__range), 0) or last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[$__range]))), \"agent\", \"claude\", \"\", \"\"))",
+          "expr": "sum by (fleet_task, agent) (label_replace(sum by (fleet_task, model) ((clamp_min(last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[$__range]) - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[1d] offset $__range), 0) or last_over_time(claude_code_cost_usage_USD_total{fleet_task!=\"\"}[$__range]))), \"agent\", \"claude\", \"\", \"\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (fleet_task, agent) (label_replace(sum by (fleet_task) ((clamp_min(last_over_time(claude_code_commit_count_total{fleet_task!=\"\"}[$__range]) - last_over_time(claude_code_commit_count_total{fleet_task!=\"\"}[1d] offset $__range), 0) or last_over_time(claude_code_commit_count_total{fleet_task!=\"\"}[$__range]))), \"agent\", \"claude\", \"\", \"\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (fleet_task, agent) (label_replace(sum by (fleet_task) ((clamp_min(last_over_time(claude_code_pull_request_count_total{fleet_task!=\"\"}[$__range]) - last_over_time(claude_code_pull_request_count_total{fleet_task!=\"\"}[1d] offset $__range), 0) or last_over_time(claude_code_pull_request_count_total{fleet_task!=\"\"}[$__range]))), \"agent\", \"claude\", \"\", \"\"))",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,
@@ -459,7 +1215,9 @@
               "fleet_task": "task",
               "agent": "agent",
               "Value #A": "tokens",
-              "Value #B": "USD"
+              "Value #B": "USD",
+              "Value #C": "commits",
+              "Value #D": "pull requests"
             }
           }
         },
@@ -531,9 +1289,9 @@
         "showHeader": true
       },
       "gridPos": {
-        "x": 14,
-        "y": 10,
-        "w": 10,
+        "x": 0,
+        "y": 33,
+        "w": 24,
         "h": 10
       }
     }

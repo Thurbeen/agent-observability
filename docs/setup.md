@@ -58,7 +58,8 @@ otlp:
 Allow out-of-order samples (`storage.tsdb.out_of_order_time_window`),
 because OTLP pushes can arrive out of order.
 
-Add `rules/fleet.rules.yml` to `rule_files`, or load it into your ruler.
+Add `rules/fleet.rules.yml` and `rules/agents.rules.yml` to `rule_files`, or
+load them into your ruler.
 Each alert has a `severity` label: `critical`, `warning` or `info`. Route
 on it in Alertmanager.
 
