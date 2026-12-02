@@ -8,12 +8,16 @@
       "name": "claude_code.cost.usage",
       "instrument": "counter",
       "unit": "USD",
-      "attributes": {},
+      "attributes": {
+        "model": []
+      },
       "prometheus": {
         "series": [
           "claude_code_cost_usage_USD_total"
         ],
-        "labels": []
+        "labels": [
+          "model"
+        ]
       }
     },
     {
@@ -21,6 +25,7 @@
       "instrument": "counter",
       "unit": "tokens",
       "attributes": {
+        "model": [],
         "type": [
           "cacheCreation",
           "cacheRead",
@@ -33,6 +38,52 @@
           "claude_code_token_usage_tokens_total"
         ],
         "labels": [
+          "model",
+          "type"
+        ]
+      }
+    },
+    {
+      "name": "claude_code.commit.count",
+      "instrument": "counter",
+      "unit": "",
+      "attributes": {},
+      "prometheus": {
+        "series": [
+          "claude_code_commit_count_total"
+        ],
+        "labels": []
+      }
+    },
+    {
+      "name": "claude_code.pull_request.count",
+      "instrument": "counter",
+      "unit": "",
+      "attributes": {},
+      "prometheus": {
+        "series": [
+          "claude_code_pull_request_count_total"
+        ],
+        "labels": []
+      }
+    },
+    {
+      "name": "claude_code.lines_of_code.count",
+      "instrument": "counter",
+      "unit": "",
+      "attributes": {
+        "model": [],
+        "type": [
+          "added",
+          "removed"
+        ]
+      },
+      "prometheus": {
+        "series": [
+          "claude_code_lines_of_code_count_total"
+        ],
+        "labels": [
+          "model",
           "type"
         ]
       }
