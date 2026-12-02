@@ -76,3 +76,20 @@ tests:
               description: "Its agent reported more than $25 of cost in one day."
               runbook_url: https://github.com/Thurbeen/agent-observability/blob/main/docs/runbook.md#agenttaskoverbudget
       - {eval_time: 240m, alertname: AgentSpendHigh, exp_alerts: []}
+
+  - name: spend after the collector restarted a stream from zero
+    interval: 1m
+    input_series:
+      # deltatocumulative drops a stream idle past max_stale; its next delta
+      # starts a new cumulative, which Prometheus reads as a counter reset.
+      - series: 'claude_code_cost_usage_USD_total{job="claude",fleet_task="docs-refresh",model="claude-sonnet-5"}'
+        values: "0+2x10 _x15 1+1x11"
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: AgentSpendHigh
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Agents launched by Fleet spent $12.00 in the last hour"
+              description: "Claude Code reported more than $10 of cost in one hour, across every Task."
+              runbook_url: https://github.com/Thurbeen/agent-observability/blob/main/docs/runbook.md#agentspendhigh

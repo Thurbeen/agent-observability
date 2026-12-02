@@ -23,7 +23,9 @@ HTTP on port 4318 and sends metrics to Prometheus, traces to Tempo and logs
 to Loki. It needs the contrib distribution (`otelcol-contrib`) for the
 `deltatocumulative` processor: Claude Code and Codex export their usage
 metrics as deltas, and Prometheus stores cumulative series. Fleet's metrics
-are cumulative and pass through unchanged.
+are cumulative and pass through unchanged. Set its `max_stale` to `24h`, as
+the bundled config does: the default `5m` drops a stream an agent left idle,
+and the agent's next delta then restarts it from zero.
 
 Fleet and thurbox speak OTLP over HTTP with protobuf only, and have no TLS
 client. Run the collector where they reach it over `http://`, and let it

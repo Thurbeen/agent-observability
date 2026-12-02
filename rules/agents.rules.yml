@@ -4,7 +4,7 @@
 # collector's deltatocumulative processor writes only in the minutes an agent
 # worked, so `increase()` goes stale between them. Each series' spend is its
 # last value in the window minus its last value before it, as grew() in
-# tools/dashboards.py computes it.
+# tools/dashboards.py computes it; after a reset, its last value.
 # Runbook: docs/runbook.md, one section per alert.
 groups:
   - name: agents.alerts
@@ -12,10 +12,10 @@ groups:
       - alert: AgentSpendHigh
         expr: |
           sum(
-            clamp_min(
+            (
               last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1h])
-                - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1d] offset 1h),
-              0
+                - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1d] offset 1h)
+              >= 0
             )
             or last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1h])
           ) > 10
@@ -29,10 +29,10 @@ groups:
       - alert: AgentTaskOverBudget
         expr: |
           sum by (fleet_task) (
-            clamp_min(
+            (
               last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1d])
-                - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1d] offset 1d),
-              0
+                - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1d] offset 1d)
+              >= 0
             )
             or last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1d])
           ) > 25

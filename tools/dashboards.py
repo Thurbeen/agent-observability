@@ -501,10 +501,11 @@ def grew(selector: str, window: str) -> str:
     export deltas, which the collector's deltatocumulative processor turns
     into cumulative samples only in the minutes something happened, so
     `increase()` goes stale between them. The last value in the window minus
-    the last value before it does not; a series born in the window counts
-    from zero, and the look-back before the window is one day."""
+    the last value before it does not; a series born in the window, or reset
+    in it when the collector dropped an idle stream, counts from zero, and
+    the look-back before the window is one day."""
     last = f"last_over_time({selector}[{window}])"
-    return f"(clamp_min({last} - last_over_time({selector}[1d] offset {window}), 0) or {last})"
+    return f"(({last} - last_over_time({selector}[1d] offset {window}) >= 0) or {last})"
 
 
 def as_agent(agent: str, expr: str) -> str:
@@ -533,16 +534,14 @@ def cost(window: str, by: str) -> str:
 
 
 def outcome(name: str, window: str, by: str, *matchers: str) -> str:
-    """What Claude Code counted of one outcome, the only agent that reports
-    commits, pull requests and lines of code."""
     selector = f"{OUTCOMES[name]}{{{','.join((f'{TASK}!=\"\"',) + matchers)}}}"
     return f"sum by ({by}) ({as_agent('claude', f'sum by ({TASK}) ({grew(selector, window)})')})"
 
 
 def agent_usage() -> dict:
-    def bar_gauge(title: str, expr: str, desc: str, unit: str) -> dict:
+    def bar_gauge(title: str, expr: str, desc: str, unit: str, legend: str = "{{agent}}") -> dict:
         return {"type": "bargauge", "title": title, "description": desc, "datasource": PROM, "interval": MIN_INTERVAL,
-                "targets": [{**target(expr, "{{agent}}"), "instant": True, "range": False}],
+                "targets": [{**target(expr, legend), "instant": True, "range": False}],
                 "fieldConfig": {"defaults": {"unit": unit, "min": 0, "noValue": "none exported",
                                              "color": {"mode": "palette-classic"}}, "overrides": []},
                 "options": {"orientation": "horizontal", "displayMode": "gradient", "showUnfilled": True,
@@ -572,7 +571,7 @@ def agent_usage() -> dict:
     b.add(bar_gauge("Cost by agent", cost("$__range", "agent"), f"USD over the range, as each agent reports it. "
                     f"{cost_note}", "currencyUSD"), 8, 8)
     b.add(bar_gauge("Cost by model", cost("$__range", "model"), f"USD over the range, by the model that answered. "
-                    f"{cost_note}", "currencyUSD"), 8, 8)
+                    f"{cost_note}", "currencyUSD", "{{model}}"), 8, 8)
     b.add(stat("Projected 30-day spend", f"{cost('1d', '')} * 30",
                f"The last 24 hours of reported cost times 30, whatever the dashboard range. {cost_note}",
                "currencyUSD"), 8, 8)
@@ -582,7 +581,7 @@ def agent_usage() -> dict:
           8, 8)
     b.add(bar_gauge("Tokens by model", tokens("$__range", "model"),
                     "Normalised tokens over the range, by the model that produced them, every agent together.",
-                    "short"), 8, 8)
+                    "short", "{{model}}"), 8, 8)
     cache = bar_gauge("Cache reads by agent",
                       f"{tokens('$__range', 'agent', ['cache_read'])} / {tokens('$__range', 'agent', INPUT_CLASSES)}",
                       "The share of input tokens read from the prompt cache. A cache read costs a tenth of an "
@@ -599,7 +598,7 @@ def agent_usage() -> dict:
         ("Lines added", outcome("lines", "$__range", "", 'type="added"'), "Lines of code the agents added.", "short"),
         ("Lines removed", outcome("lines", "$__range", "", 'type="removed"'), "Lines of code the agents removed.",
          "short"),
-        ("Cost per commit", f"{cost('$__range', '')} / {outcome('commits', '$__range', '')}",
+        ("Cost per commit", f"{cost('$__range', '')} / ({outcome('commits', '$__range', '')} > 0)",
          "Claude Code's reported cost over the range divided by the commits it created. A Task that spends "
          "and commits nothing does not show here: look for it in Top Tasks.", "currencyUSD"),
     ):

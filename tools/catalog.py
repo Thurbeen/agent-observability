@@ -255,7 +255,7 @@ def derive_codex(tag: str, src: dict[str, str]) -> dict:
         sys.exit("catalog: Codex's turn token metric changed shape")
     types = need(re.findall(r'\(\s*"(\w+)",\s*usage\.', src["tokens"]), "Codex token types")
     model = re.search(r'MODEL_TAG: &str = "(\w+)"', src["tags"])
-    if not model or "by_model" not in src["tokens"]:
+    if not model or not re.search(r"fn record\(&mut self, model: &str", src["tokens"]):
         sys.exit("catalog: Codex's model tag changed shape")
     return {
         "codex": {"repository": "https://github.com/openai/codex", "tag": tag},

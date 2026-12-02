@@ -88,7 +88,9 @@ checks that the four Codex classes add up to its `total`.
   samples only in the minutes something happened, and `increase()` misses
   those counts. The panels take the last value in a window minus the last
   value before it instead (`grew()` in
-  [tools/dashboards.py](../tools/dashboards.py)).
+  [tools/dashboards.py](../tools/dashboards.py)). The collector keeps an
+  idle stream for a day (`max_stale: 24h`); a stream idle for longer
+  restarts from zero, and `grew()` then counts it from zero.
 - The queries are inline rather than recording rules: a rule records only
   from the moment Prometheus loads it, so a new install would show no
   history.
