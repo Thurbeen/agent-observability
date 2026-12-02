@@ -40,7 +40,7 @@ nothing. The names are in [catalog/thurbox.json](../catalog/thurbox.json).
 | Dashboard | Shows |
 | --- | --- |
 | **Thurbox interface** | Fleet commands per second and their p50/p95 from spans, the slowest commands, and the interface's warnings. |
-| **Agent usage** | Tokens and cost of the agents Fleet launches, by Task, on one scale for every agent. |
+| **Agent usage** | Tokens, cost, cache reads and outcomes of the agents Fleet launches, by Task and model, on one scale for every agent. |
 
 ## Agent usage
 
@@ -69,13 +69,28 @@ Claude Code's types are disjoint (its documentation). Codex's `total` is
 checks that the four Codex classes add up to its `total`.
 
 - **Cost** comes from `claude_code.cost.usage` only. No panel estimates a
-  cost from a price list.
+  cost from a price list. *Projected 30-day spend* is the last 24 hours
+  times 30, whatever the dashboard range.
+- **Model**: both agents tag their tokens with `model`, and Claude Code its
+  cost. *Cost by model* and *Tokens by model* group by it.
+- **Cache reads** is the share of input tokens (uncached input, cache reads
+  and cache writes) read from the prompt cache.
+- **Outcomes** come from Claude Code only: `claude_code.commit.count`,
+  `claude_code.pull_request.count` and `claude_code.lines_of_code.count`.
+  Codex exports no such counter. *Cost per commit* divides the reported cost
+  by the commits, and *Top Tasks* puts both beside each Task's tokens.
+- **Alerts**: `AgentSpendHigh` and `AgentTaskOverBudget` in
+  [`rules/agents.rules.yml`](../rules/agents.rules.yml) fire when the agents
+  spend more than $10 in an hour, or one Task more than $25 in a day. See the
+  [runbook](runbook.md#agentspendhigh).
 - The agents export deltas. The collector's `deltatocumulative` processor
   sends a cumulative point only when a delta arrives, so a series has
   samples only in the minutes something happened, and `increase()` misses
   those counts. The panels take the last value in a window minus the last
   value before it instead (`grew()` in
-  [tools/dashboards.py](../tools/dashboards.py)).
+  [tools/dashboards.py](../tools/dashboards.py)). The collector keeps an
+  idle stream for a day (`max_stale: 24h`); a stream idle for longer
+  restarts from zero, and `grew()` then counts it from zero.
 - The queries are inline rather than recording rules: a rule records only
   from the moment Prometheus loads it, so a new install would show no
   history.

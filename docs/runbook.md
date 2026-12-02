@@ -1,8 +1,9 @@
 # Runbook
 
-Each section matches one alert in `rules/fleet.rules.yml`. The `job` label
-names the Fleet manager. Run every `fleet` command with the same `--config`
-as that manager.
+Each section matches one alert in `rules/fleet.rules.yml` or
+`rules/agents.rules.yml`. In the Fleet alerts, the `job` label names the
+Fleet manager. Run every `fleet` command with the same `--config` as that
+manager.
 
 ## FleetNotReconciling
 
@@ -127,3 +128,38 @@ exhausted. A stalled Task waits for a person.
    the last spawn or brief outcome.
 2. Fix the cause (a missing harness, a place that cannot be reached, a
    workspace that cannot be made), then delete the Task and apply it again.
+
+## AgentSpendHigh
+
+The agents Fleet launched reported more than $10 of cost in the last hour,
+across every Task. Only Claude Code reports a cost; Codex's tokens do not
+count toward it.
+
+1. Open **Agent usage**, panel *Top Tasks*, over the last hour, to find the
+   Tasks that spent it, and *Cost by model* to see whether a costlier model
+   did.
+2. Check *Cache reads* for the agent. A low share means each turn sends its
+   context again at the full input price.
+3. Run `fleet get task <name>` for the top Task. A Task that loops on the
+   same step keeps spending without progress. `fleet pause <name>` stops its
+   agent until a message or `fleet attach --wake` resumes it.
+
+To change the budget, edit the `> 10` in `rules/agents.rules.yml` and the
+expected values in `rules/tests/agents.rules.test.yml`.
+
+## AgentTaskOverBudget
+
+One Fleet Task's agent reported more than $25 of cost in the last day. The
+`fleet_task` label names it.
+
+1. Run `fleet get task <name>` and read its brief, amendments and phase. A
+   long brief with many amendments costs more by design.
+2. Open **Agent usage**, panel *Top Tasks*, to compare its cost with its
+   commits and pull requests. A Task that spends with no commit is the one
+   to look at.
+3. If it is stuck, `fleet pause <name>` stops it spending. Send it a
+   narrower instruction with `fleet send`, or delete it with
+   `fleet delete task <name>`.
+
+To change the budget, edit the `> 25` in `rules/agents.rules.yml` and the
+expected values in `rules/tests/agents.rules.test.yml`.

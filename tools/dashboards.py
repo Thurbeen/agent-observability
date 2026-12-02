@@ -489,7 +489,11 @@ TOKEN_CLASSES = {
         "output": ["output"]}),
 }
 COST = {"claude": "claude_code_cost_usage_USD_total"}
+OUTCOMES = {"commits": "claude_code_commit_count_total", "pull requests": "claude_code_pull_request_count_total",
+            "lines": "claude_code_lines_of_code_count_total"}
 TASK = "fleet_task"
+PER_TASK = f"{TASK}, model"
+INPUT_CLASSES = ["input", "cache_read", "cache_write"]
 
 
 def grew(selector: str, window: str) -> str:
@@ -497,23 +501,26 @@ def grew(selector: str, window: str) -> str:
     export deltas, which the collector's deltatocumulative processor turns
     into cumulative samples only in the minutes something happened, so
     `increase()` goes stale between them. The last value in the window minus
-    the last value before it does not; a series born in the window counts
-    from zero, and the look-back before the window is one day."""
+    the last value before it does not; a series born in the window, or reset
+    in it when the collector dropped an idle stream, counts from zero, and
+    the look-back before the window is one day."""
     last = f"last_over_time({selector}[{window}])"
-    return f"(clamp_min({last} - last_over_time({selector}[1d] offset {window}), 0) or {last})"
+    return f"(({last} - last_over_time({selector}[1d] offset {window}) >= 0) or {last})"
 
 
 def as_agent(agent: str, expr: str) -> str:
     return f'label_replace({expr}, "agent", "{agent}", "", "")'
 
 
-def tokens(window: str, by: str) -> str:
+def tokens(window: str, by: str, only: list[str] | None = None) -> str:
     parts = []
     for agent, (metric, label, classes) in TOKEN_CLASSES.items():
         for cls, types in classes.items():
+            if only and cls not in only:
+                continue
             terms = [(t.startswith("-"), t.lstrip("-")) for t in types]
             expr = " ".join(
-                f"{'-' if neg else ('+' if i else '')} sum by ({TASK}) "
+                f"{'-' if neg else ('+' if i else '')} sum by ({PER_TASK}) "
                 f"({grew(f'{metric}{{{TASK}!=\"\",{label}=\"{t}\"}}', window)})"
                 for i, (neg, t) in enumerate(terms))
             parts.append(as_agent(agent, f'label_replace({expr}, "token_class", "{cls}", "", "")'))
@@ -521,15 +528,20 @@ def tokens(window: str, by: str) -> str:
 
 
 def cost(window: str, by: str) -> str:
-    parts = [as_agent(agent, f"sum by ({TASK}) ({grew(f'{metric}{{{TASK}!=\"\"}}', window)})")
+    parts = [as_agent(agent, f"sum by ({PER_TASK}) ({grew(f'{metric}{{{TASK}!=\"\"}}', window)})")
              for agent, metric in COST.items()]
     return f"sum by ({by}) ({' or '.join(parts)})"
 
 
+def outcome(name: str, window: str, by: str, *matchers: str) -> str:
+    selector = f"{OUTCOMES[name]}{{{','.join((f'{TASK}!=\"\"',) + matchers)}}}"
+    return f"sum by ({by}) ({as_agent('claude', f'sum by ({TASK}) ({grew(selector, window)})')})"
+
+
 def agent_usage() -> dict:
-    def bar_gauge(title: str, expr: str, desc: str, unit: str) -> dict:
+    def bar_gauge(title: str, expr: str, desc: str, unit: str, legend: str = "{{agent}}") -> dict:
         return {"type": "bargauge", "title": title, "description": desc, "datasource": PROM, "interval": MIN_INTERVAL,
-                "targets": [{**target(expr, "{{agent}}"), "instant": True, "range": False}],
+                "targets": [{**target(expr, legend), "instant": True, "range": False}],
                 "fieldConfig": {"defaults": {"unit": unit, "min": 0, "noValue": "none exported",
                                              "color": {"mode": "palette-classic"}}, "overrides": []},
                 "options": {"orientation": "horizontal", "displayMode": "gradient", "showUnfilled": True,
@@ -552,15 +564,45 @@ def agent_usage() -> dict:
                     for name, unit in units.items()]},
                 "options": {"showHeader": True}}
 
+    cost_note = "Only Claude Code exports a cost; no panel estimates one."
+    claude_only = "Only Claude Code counts commits, pull requests and lines of code."
     b = Board()
     b.row("Over the range")
-    b.add(bar_gauge("Cost by agent", cost("$__range", "agent"),
-                    "USD over the range, as each agent reports it. Only Claude Code exports a cost; no panel "
-                    "estimates one.", "currencyUSD"), 12, 8)
+    b.add(bar_gauge("Cost by agent", cost("$__range", "agent"), f"USD over the range, as each agent reports it. "
+                    f"{cost_note}", "currencyUSD"), 8, 8)
+    b.add(bar_gauge("Cost by model", cost("$__range", "model"), f"USD over the range, by the model that answered. "
+                    f"{cost_note}", "currencyUSD", "{{model}}"), 8, 8)
+    b.add(stat("Projected 30-day spend", f"{cost('1d', '')} * 30",
+               f"The last 24 hours of reported cost times 30, whatever the dashboard range. {cost_note}",
+               "currencyUSD"), 8, 8)
     b.add(bar_gauge("Tokens by agent", tokens("$__range", "agent"),
                     "Every agent on one scale: uncached input, cache reads, cache writes and output, "
                     "normalised from each agent's own token types (TOKEN_CLASSES in tools/dashboards.py).", "short"),
-          12, 8)
+          8, 8)
+    b.add(bar_gauge("Tokens by model", tokens("$__range", "model"),
+                    "Normalised tokens over the range, by the model that produced them, every agent together.",
+                    "short", "{{model}}"), 8, 8)
+    cache = bar_gauge("Cache reads by agent",
+                      f"{tokens('$__range', 'agent', ['cache_read'])} / {tokens('$__range', 'agent', INPUT_CLASSES)}",
+                      "The share of input tokens read from the prompt cache. A cache read costs a tenth of an "
+                      "uncached input token at Claude's prices, so a low share means each turn pays for its "
+                      "context again.", "percentunit")
+    cache["fieldConfig"]["defaults"]["max"] = 1
+    b.add(cache, 8, 8)
+
+    b.row("Outcomes")
+    for title, expr, desc, unit in (
+        ("Commits", outcome("commits", "$__range", ""), "Git commits the agents created.", "short"),
+        ("Pull requests", outcome("pull requests", "$__range", ""), "Pull and merge requests the agents opened.",
+         "short"),
+        ("Lines added", outcome("lines", "$__range", "", 'type="added"'), "Lines of code the agents added.", "short"),
+        ("Lines removed", outcome("lines", "$__range", "", 'type="removed"'), "Lines of code the agents removed.",
+         "short"),
+        ("Cost per commit", f"{cost('$__range', '')} / ({outcome('commits', '$__range', '')} > 0)",
+         "Claude Code's reported cost over the range divided by the commits it created. A Task that spends "
+         "and commits nothing does not show here: look for it in Top Tasks.", "currencyUSD"),
+    ):
+        b.add(stat(title, expr, f"{desc} {claude_only}", unit), 5 if title != "Cost per commit" else 4, 4)
 
     b.row("Over time")
     hourly = series("Tokens per hour by agent and class",
@@ -569,16 +611,25 @@ def agent_usage() -> dict:
                     bars=True, stack=True)
     hourly["interval"] = "1h"
     hourly["options"]["legend"]["calcs"] = ["sum"]
-    b.add(hourly, 14, 10)
+    b.add(hourly, 12, 10)
+    spend = series("Cost per hour by model", [target(cost("1h", "model"), "{{model}}")],
+                   f"Reported USD per hour, stacked by model. {cost_note}", unit="currencyUSD", bars=True, stack=True)
+    spend["interval"] = "1h"
+    spend["options"]["legend"]["calcs"] = ["sum"]
+    b.add(spend, 12, 10)
+    by_task = f"{TASK}, agent"
     b.add(merged("Top Tasks",
-                 "Fleet Tasks by normalised tokens over the range, every agent together, with the cost where "
-                 "the agent reports one.",
-                 [{**target(f"topk(15, {tokens('$__range', f'{TASK}, agent')})", instant=True), "refId": "A"},
-                  {**target(cost("$__range", f"{TASK}, agent"), instant=True), "refId": "B"}],
-                 {TASK: "task", "agent": "agent", "Value #A": "tokens", "Value #B": "USD"},
-                 {"tokens": "short", "USD": "currencyUSD"}, sort="tokens", required="tokens"), 10, 10)
+                 "Fleet Tasks by normalised tokens over the range, every agent together, with the cost, commits "
+                 f"and pull requests where the agent reports them. {claude_only}",
+                 [{**target(f"topk(15, {tokens('$__range', by_task)})", instant=True), "refId": "A"},
+                  {**target(cost("$__range", by_task), instant=True), "refId": "B"},
+                  {**target(outcome("commits", "$__range", by_task), instant=True), "refId": "C"},
+                  {**target(outcome("pull requests", "$__range", by_task), instant=True), "refId": "D"}],
+                 {TASK: "task", "agent": "agent", "Value #A": "tokens", "Value #B": "USD", "Value #C": "commits",
+                  "Value #D": "pull requests"},
+                 {"tokens": "short", "USD": "currencyUSD"}, sort="tokens", required="tokens"), 24, 10)
     return dashboard("thurbox-agent-usage", "Agent usage",
-                     "Tokens and cost of the agents Fleet launches, by Task, normalised across agents.", b,
+                     "Tokens, cost and outcomes of the agents Fleet launches, by Task and model, normalised across agents.", b,
                      [datasource_var("prometheus", "prometheus", "Prometheus")])
 
 

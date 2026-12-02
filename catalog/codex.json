@@ -9,6 +9,7 @@
       "instrument": "histogram",
       "unit": "",
       "attributes": {
+        "model": [],
         "token_type": [
           "cache_write_input",
           "cached_input",
@@ -25,6 +26,7 @@
           "codex_turn_token_usage_sum"
         ],
         "labels": [
+          "model",
           "token_type"
         ]
       }
