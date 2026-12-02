@@ -1,0 +1,44 @@
+# Spend alerts for the agents Fleet launches.
+#
+# Only Claude Code reports a cost. The agents export deltas, which the
+# collector's deltatocumulative processor writes only in the minutes an agent
+# worked, so `increase()` goes stale between them. Each series' spend is its
+# last value in the window minus its last value before it, as grew() in
+# tools/dashboards.py computes it.
+# Runbook: docs/runbook.md, one section per alert.
+groups:
+  - name: agents.alerts
+    rules:
+      - alert: AgentSpendHigh
+        expr: |
+          sum(
+            clamp_min(
+              last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1h])
+                - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1d] offset 1h),
+              0
+            )
+            or last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1h])
+          ) > 10
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Agents launched by Fleet spent ${{ $value | printf "%.2f" }} in the last hour'
+          description: "Claude Code reported more than $10 of cost in one hour, across every Task."
+          runbook_url: https://github.com/Thurbeen/agent-observability/blob/main/docs/runbook.md#agentspendhigh
+
+      - alert: AgentTaskOverBudget
+        expr: |
+          sum by (fleet_task) (
+            clamp_min(
+              last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1d])
+                - last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1d] offset 1d),
+              0
+            )
+            or last_over_time(claude_code_cost_usage_USD_total{fleet_task!=""}[1d])
+          ) > 25
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Fleet Task {{ $labels.fleet_task }} spent ${{ $value | printf "%.2f" }} in the last day'
+          description: "Its agent reported more than $25 of cost in one day."
+          runbook_url: https://github.com/Thurbeen/agent-observability/blob/main/docs/runbook.md#agenttaskoverbudget

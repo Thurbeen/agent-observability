@@ -1,0 +1,78 @@
+# Unit tests for rules/agents.rules.yml: promtool test rules rules/tests/agents.rules.test.yml
+rule_files:
+  - ../agents.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: agents that spend under both budgets raise nothing
+    interval: 1m
+    input_series:
+      - series: 'claude_code_cost_usage_USD_total{job="claude",fleet_task="docs-refresh",model="claude-sonnet-5"}'
+        values: "0+0.05x300"
+      - series: 'claude_code_cost_usage_USD_total{job="claude",fleet_task="ci-speedup",model="claude-sonnet-5"}'
+        values: "0+0.05x300"
+    alert_rule_test:
+      - {eval_time: 300m, alertname: AgentSpendHigh, exp_alerts: []}
+      - {eval_time: 300m, alertname: AgentTaskOverBudget, exp_alerts: []}
+
+  - name: two Tasks that together spend more than $10 in an hour
+    interval: 1m
+    input_series:
+      - series: 'claude_code_cost_usage_USD_total{job="claude",fleet_task="docs-refresh",model="claude-sonnet-5"}'
+        values: "0+0.1x90"
+      - series: 'claude_code_cost_usage_USD_total{job="claude",fleet_task="ci-speedup",model="claude-opus-5"}'
+        values: "0+0.1x90"
+    alert_rule_test:
+      - {eval_time: 40m, alertname: AgentSpendHigh, exp_alerts: []}
+      - eval_time: 60m
+        alertname: AgentSpendHigh
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Agents launched by Fleet spent $12.00 in the last hour"
+              description: "Claude Code reported more than $10 of cost in one hour, across every Task."
+              runbook_url: https://github.com/Thurbeen/agent-observability/blob/main/docs/runbook.md#agentspendhigh
+      - {eval_time: 60m, alertname: AgentTaskOverBudget, exp_alerts: []}
+
+  - name: spend that arrives only in the minutes an agent worked
+    interval: 1m
+    input_series:
+      # The collector's deltatocumulative processor writes a sample only
+      # when a delta arrives.
+      - series: 'claude_code_cost_usage_USD_total{job="claude",fleet_task="docs-refresh",model="claude-sonnet-5"}'
+        values: "2 _x70 13 _x70"
+    alert_rule_test:
+      - {eval_time: 60m, alertname: AgentSpendHigh, exp_alerts: []}
+      - eval_time: 80m
+        alertname: AgentSpendHigh
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Agents launched by Fleet spent $11.00 in the last hour"
+              description: "Claude Code reported more than $10 of cost in one hour, across every Task."
+              runbook_url: https://github.com/Thurbeen/agent-observability/blob/main/docs/runbook.md#agentspendhigh
+      - {eval_time: 140m, alertname: AgentSpendHigh, exp_alerts: []}
+
+  - name: one Task that spends more than $25 in a day
+    interval: 1m
+    input_series:
+      - series: 'claude_code_cost_usage_USD_total{job="claude",fleet_task="otel-upgrade",model="claude-sonnet-5"}'
+        values: "0+0.06x300"
+      - series: 'claude_code_cost_usage_USD_total{job="claude",fleet_task="otel-upgrade",model="claude-opus-5"}'
+        values: "0+0.06x300"
+      - series: 'claude_code_cost_usage_USD_total{job="claude",fleet_task="docs-refresh",model="claude-sonnet-5"}'
+        values: "0+0.02x300"
+      - series: 'claude_code_cost_usage_USD_total{job="claude",fleet_task="",model="claude-sonnet-5"}'
+        values: "0+1x300"
+    alert_rule_test:
+      - {eval_time: 200m, alertname: AgentTaskOverBudget, exp_alerts: []}
+      - eval_time: 240m
+        alertname: AgentTaskOverBudget
+        exp_alerts:
+          - exp_labels: {severity: warning, fleet_task: otel-upgrade}
+            exp_annotations:
+              summary: "Fleet Task otel-upgrade spent $28.80 in the last day"
+              description: "Its agent reported more than $25 of cost in one day."
+              runbook_url: https://github.com/Thurbeen/agent-observability/blob/main/docs/runbook.md#agenttaskoverbudget
+      - {eval_time: 240m, alertname: AgentSpendHigh, exp_alerts: []}

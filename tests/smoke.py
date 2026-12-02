@@ -104,7 +104,7 @@ def main() -> None:
                       deadline)
 
     groups = {g["name"] for g in http(f"{PROMETHEUS}/api/v1/rules")[1]["data"]["groups"]}
-    expected = {"fleet.recording", "fleet.alerts"}
+    expected = {"fleet.recording", "fleet.alerts", "agents.alerts"}
     if groups != expected:
         sys.exit(f"FAIL Prometheus loaded rule groups {sorted(groups)}")
     print("ok   Prometheus loaded the rules")
