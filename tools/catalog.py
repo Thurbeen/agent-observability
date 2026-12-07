@@ -51,6 +51,7 @@ FILES = {
     "codex": {
         "names": "codex-rs/otel/src/metrics/names.rs",
         "tokens": "codex-rs/core/src/state/turn_token_usage.rs",
+        "tags": "codex-rs/otel/src/metrics/tags.rs",
     },
     "claude-code": {"docs": "monitoring-usage.md"},
 }
@@ -247,34 +248,56 @@ def underscore(name: str) -> str:
 
 
 def derive_codex(tag: str, src: dict[str, str]) -> dict:
-    """Codex's per-turn token histogram (codex-rs), with no unit."""
+    """Codex's per-turn token histogram (codex-rs), with no unit, tagged with
+    the model that produced the tokens."""
     name = re.search(r'TURN_TOKEN_USAGE_METRIC: &str = "([^"]+)"', src["names"])
     if not name or "TURN_TOKEN_USAGE_METRIC" not in src["tokens"]:
         sys.exit("catalog: Codex's turn token metric changed shape")
     types = need(re.findall(r'\(\s*"(\w+)",\s*usage\.', src["tokens"]), "Codex token types")
+    model = re.search(r'MODEL_TAG: &str = "(\w+)"', src["tags"])
+    if not model or not re.search(r"fn record\(&mut self, model: &str", src["tokens"]):
+        sys.exit("catalog: Codex's model tag changed shape")
     return {
         "codex": {"repository": "https://github.com/openai/codex", "tag": tag},
-        "metrics": [metric(name.group(1), "histogram", "", {"token_type": types})],
+        "metrics": [metric(name.group(1), "histogram", "", {"token_type": types, model.group(1): []})],
     }
 
 
+CLAUDE_CODE_METRICS = {
+    "claude_code.cost.usage": ("Cost counter", ["model"]),
+    "claude_code.token.usage": ("Token counter", ["type", "model"]),
+    "claude_code.commit.count": ("Commit counter", []),
+    "claude_code.pull_request.count": ("Pull request counter", []),
+    "claude_code.lines_of_code.count": ("Lines of code counter", ["type", "model"]),
+}
+
+
 def derive_claude_code(tag: str, src: dict[str, str]) -> dict:
-    """Claude Code's token and cost counters, from its documentation."""
+    """Claude Code's spend and outcome counters, from its documentation: the
+    unit from the metric table, the attributes from each counter's section.
+    A `type` lists its values; a `model` is any model identifier."""
     docs = src["docs"]
-    rows = dict(re.findall(r"^\| `(claude_code\.(?:token|cost)\.usage)` \| [^|]+\| (\w+) +\|$", docs, re.M))
-    if sorted(rows) != ["claude_code.cost.usage", "claude_code.token.usage"]:
-        sys.exit(f"catalog: Claude Code's metric table changed shape: {rows}")
-    types = re.search(r"^\* `type`: \(((?:`\"\w+\"`,? ?)+)\)\. The `\"input\"` type excludes", docs, re.M)
-    if not types:
-        sys.exit("catalog: Claude Code's token types changed shape")
+    units = dict(re.findall(r"^\| `(claude_code\.[\w.]+)` \| [^|]+\| (\w+) +\|$", docs, re.M))
+    sections = dict(re.findall(r"^#### ([^\n]+)\n(.*?)(?=^###)", docs, re.M | re.S))
+    metrics = []
+    for name, (heading, wanted) in CLAUDE_CODE_METRICS.items():
+        if name not in units or heading not in sections or "Incremented" not in sections[heading]:
+            sys.exit(f"catalog: Claude Code's {name} changed shape")
+        attributes = {}
+        for attr in wanted:
+            line = re.search(rf"^\* `{attr}`: (.*)$", sections[heading], re.M)
+            if not line:
+                sys.exit(f"catalog: Claude Code's {name} no longer documents {attr}")
+            values = re.match(r"\(((?:`\"\w+\"`,? ?)+)\)", line.group(1))
+            if attr == "type" and not values:
+                sys.exit(f"catalog: Claude Code's {name} types changed shape")
+            attributes[attr] = re.findall(r'"(\w+)"', values.group(1)) if values else []
+        unit = "" if units[name] == "none" else units[name]
+        metrics.append(metric(name, "counter", unit, attributes))
     return {
         "claude-code": {"documentation": SOURCES["claude-code"].format(path=FILES["claude-code"]["docs"]),
                         "tag": tag},
-        "metrics": [
-            metric("claude_code.cost.usage", "counter", rows["claude_code.cost.usage"], {}),
-            metric("claude_code.token.usage", "counter", rows["claude_code.token.usage"],
-                   {"type": re.findall(r'"(\w+)"', types.group(1))}),
-        ],
+        "metrics": metrics,
     }
 
 

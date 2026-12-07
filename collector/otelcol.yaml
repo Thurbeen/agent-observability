@@ -22,7 +22,11 @@ processors:
   # Claude Code and Codex export their usage metrics with delta temporality,
   # and Prometheus stores cumulative series. Fleet's cumulative metrics pass
   # through unchanged.
-  deltatocumulative: {}
+  deltatocumulative:
+    # The default 5m drops a stream an agent left idle, and its next delta
+    # restarts the cumulative from zero. Keep streams as long as the day the
+    # agent usage panels and alerts look back.
+    max_stale: 24h
 
 exporters:
   # Prometheus 3 receives OTLP natively (--web.enable-otlp-receiver).

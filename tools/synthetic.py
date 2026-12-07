@@ -13,9 +13,10 @@ and sends what each would have exported, oldest first, over OTLP/HTTP:
 - Fleet: cumulative metrics every 60 s, with the Tasks by phase and their
   sessions by state, and reconcile, effect, runtime, forge-poll and command
   spans;
-- the agents Fleet launches: Claude Code's token and cost counters and
-  Codex's per-turn token histogram, under the fleet.task and fleet.uid
-  resource attributes Fleet adds. The opencode and pi Tasks export nothing,
+- the agents Fleet launches: Claude Code's token, cost, lines-of-code,
+  commit and pull request counters and Codex's per-turn token histogram,
+  each tagged with its model, under the fleet.task and fleet.uid resource
+  attributes Fleet adds. The opencode and pi Tasks export nothing,
   as those agents have no usage telemetry;
 - the thurbox interface: a client span around each fleet command it runs,
   and a few WARN log lines.
@@ -89,6 +90,9 @@ class Fleet:
     TASKS = ["docs-refresh", "fix-flaky-test", "renovate-sweep", "release-notes", "api-pagination",
              "cache-eviction", "ci-speedup", "otel-upgrade", "login-timeout"]
     AGENTS = ["claude", "claude", "codex", "claude", "opencode", "codex", "claude", "pi", "claude"]
+    MODELS = ["claude-sonnet-5", "claude-sonnet-5", "gpt-5.5-codex", "claude-opus-5", None, "gpt-5.5-codex",
+              "claude-sonnet-5", None, "claude-haiku-5"]
+    PRICE = {"claude-sonnet-5": 1.0, "claude-opus-5": 5 / 3, "claude-haiku-5": 1 / 3}
     VERBS = ["start", "deliver", "sessions", "release", "stop"]
 
     def __init__(self, rng: random.Random, start: int, steps: int) -> None:
@@ -102,6 +106,7 @@ class Fleet:
         self.amendments: Counter = Counter({"appended": 1})
         self.runtime: dict[tuple, list[float]] = defaultdict(list)
         self.usage: dict[str, list[dict[str, int]]] = defaultdict(list)
+        self.work: dict[str, Counter] = defaultdict(Counter)
         self.last = start
         self.inbox = 1
         self.phases = values(self.cat, "fleet.tasks", "fleet.phase")
@@ -270,6 +275,12 @@ class Fleet:
                 pick(types, "cacheCreation"): int(rng.uniform(2_000, 12_000) * minutes ** 0.5),
                 pick(types, "output"): int(rng.uniform(400, 2_500) * minutes ** 0.6),
             })
+            lines = values(self.claude, "claude_code.lines_of_code.count", "type")
+            work = self.work[task]
+            work[pick(lines, "added")] += int(rng.uniform(0, 60) * minutes ** 0.5)
+            work[pick(lines, "removed")] += int(rng.uniform(0, 25) * minutes ** 0.5)
+            work["commit"] += rng.random() < 0.08
+            work["pull_request"] += rng.random() < 0.02
         elif agent == "codex":
             types = values(self.codex, "codex.turn.token_usage", "token_type")
             given = int(rng.uniform(25_000, 80_000) * minutes ** 0.7)
@@ -285,26 +296,31 @@ class Fleet:
         """This minute's agent telemetry, one resource per Task, as deltas."""
         start, now, out = str(self.last), str(t), []
         for task, turns in self.usage.items():
-            agent = self.AGENTS[self.TASKS.index(task)]
+            agent, model = self.AGENTS[self.TASKS.index(task)], self.MODELS[self.TASKS.index(task)]
             tokens = {k: sum(t[k] for t in turns) for k in turns[0]}
             resource = {"service.name": agent, "fleet.task": task, "fleet.uid": f"u{1000 + self.TASKS.index(task)}-task"}
             if set(resource) - {"service.name"} - set(self.cat["agent_resource"]):
                 sys.exit("synthetic: a resource attribute Fleet does not add to an agent")
             if agent == "claude":
                 cost = (tokens["input"] * 3 + tokens["cacheRead"] * 0.3 + tokens["cacheCreation"] * 3.75
-                        + tokens["output"] * 15) / 1e6
+                        + tokens["output"] * 15) / 1e6 * self.PRICE[model]
                 point = lambda labels, **v: {"attributes": attrs(labels), "startTimeUnixNano": start,
                                              "timeUnixNano": now, **v}
+                counter = lambda name, unit, points: {"name": name, "unit": unit, "sum": {
+                    "aggregationTemporality": 1, "isMonotonic": True, "dataPoints": points}}
+                work = self.work.pop(task, Counter())
                 metrics = [
-                    {"name": "claude_code.token.usage", "unit": "tokens", "sum": {
-                        "aggregationTemporality": 1, "isMonotonic": True,
-                        "dataPoints": [point({"type": k}, asInt=str(v)) for k, v in tokens.items()]}},
-                    {"name": "claude_code.cost.usage", "unit": "USD", "sum": {
-                        "aggregationTemporality": 1, "isMonotonic": True, "dataPoints": [point({}, asDouble=cost)]}},
-                ]
+                    counter("claude_code.token.usage", "tokens",
+                            [point({"type": k, "model": model}, asInt=str(v)) for k, v in tokens.items()]),
+                    counter("claude_code.cost.usage", "USD", [point({"model": model}, asDouble=cost)]),
+                    counter("claude_code.lines_of_code.count", "",
+                            [point({"type": k, "model": model}, asInt=str(work[k])) for k in ("added", "removed")]),
+                ] + [counter(f"claude_code.{k}.count", "", [point({}, asInt=str(work[k]))])
+                     for k in ("commit", "pull_request") if work[k]]
             else:
                 metrics = [{"name": "codex.turn.token_usage", "histogram": {"aggregationTemporality": 1, "dataPoints": [
-                    {"attributes": attrs({"token_type": k}), "startTimeUnixNano": start, "timeUnixNano": now,
+                    {"attributes": attrs({"token_type": k, "model": model}), "startTimeUnixNano": start,
+                     "timeUnixNano": now,
                      **histogram_point([float(t[k]) for t in turns], SDK_BOUNDS)} for k in tokens]}}]
             for m in metrics:
                 if m["name"] not in {c["name"] for c in self.claude["metrics"] + self.codex["metrics"]}:
